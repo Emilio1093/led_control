@@ -1,0 +1,78 @@
+
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>Control LED (Supabase)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; }
+    .row { margin: .5rem 0; }
+    button { padding: .6rem 1rem; margin-right: .5rem; }
+    input { width: 28rem; max-width: 100%; }
+    .status { margin-top: 1rem; }
+  </style>
+</head>
+<body>
+  <h1>Control LED (ESP8266 + Supabase)</h1>
+
+  <div class="row">
+    <label>Supabase URL: <input id="sbUrl" placeholder="https://<tu-project-ref>.supabase.co"></label>
+  </div>
+  <div class="row">
+    <label>Anon Key: <input id="sbKey" placeholder="<TU_ANON_KEY>"></label>
+  </div>
+  <div class="row">
+    <label>Device ID: <input id="deviceId" value="esp8266-d5"></label>
+  </div>
+
+  <div class="row">
+    <button id="btnOn">Encender</button>
+    <button id="btnOff">Apagar</button>
+  </div>
+
+  <div class="status" id="status">Listo.</div>
+
+  <script>
+    async function sendCommand(cmd) {
+      const url = document.getElementById('sbUrl').value.trim();
+      const key = document.getElementById('sbKey').value.trim();
+      const deviceId = document.getElementById('deviceId').value.trim();
+      const statusEl = document.getElementById('status');
+
+      if (!url || !key || !deviceId) {
+        statusEl.textContent = 'Falta URL, Anon Key o Device ID.';
+        return;
+      }
+
+      const endpoint = `${url}/rest/v1/led_commands`;
+      const payload = { device_id: deviceId, command: cmd };
+
+      try {
+        const resp = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'apikey': key,
+            'Authorization': `Bearer ${key}`,
+            'Prefer': 'return=representation'
+          },
+          body: JSON.stringify(payload)
+        });
+
+        const text = await resp.text();
+        if (resp.ok) {
+          statusEl.textContent = `Comando '${cmd}' enviado. Respuesta: ${text}`;
+        } else {
+          statusEl.textContent = `Error ${resp.status}: ${text}`;
+        }
+      } catch (e) {
+        statusEl.textContent = `Excepción: ${e}`;
+      }
+    }
+
+    document.getElementById('btnOn').addEventListener('click', () => sendCommand('on'));
+    document.getElementById('btnOff').addEventListener('click', () => sendCommand('off'));
+  </script>
+</body>
+</html>
