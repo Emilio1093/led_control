@@ -11,13 +11,15 @@
     button { padding: .6rem 1rem; margin-right: .5rem; }
     input { width: 28rem; max-width: 100%; }
     .status { margin-top: 1rem; font-weight: bold; }
+    .error { color: #b00020; }
+    .ok { color: #006400; }
   </style>
 </head>
 <body>
   <h1>Control LED (ESP8266 + Supabase)</h1>
 
   <div class="row">
-    <label>Supabase URL: <input id="sbUrl" placeholder="https://<tu-project>.supabase.co"></label>
+    <label>Supabase URL: <input id="sbUrl" placeholder="https://<tu-project-ref>.supabase.co"></label>
   </div>
   <div class="row">
     <label>Anon Key: <input id="sbKey" placeholder="<TU_ANON_KEY>"></label>
@@ -32,45 +34,55 @@
     <button id="btnRefresh">Actualizar Estado</button>
   </div>
 
-  <div class="status" id="status">Estado: —</div>
+  <div id="status" class="status">Estado: —</div>
 
-  <!-- SDK oficial de Supabase -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script  let supabaseClient;
+  <!-- Cargar el SDK oficial de Supabase v2 correctamente -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+let supabaseClient;
 
-    function initSupabase() {
+    function ensureClient() {
       const url = document.getElementById('sbUrl').value.trim();
       const key = document.getElementById('sbKey').value.trim();
       if (!url || !key) {
-        alert('Ingresa Supabase URL y Anon Key');
+        setStatus('Ingresa Supabase URL y Anon Key', true);
         return null;
       }
-      supabaseClient = supabase.createClient(url, key);
+      if (!supabaseClient) {
+        supabaseClient = supabase.createClient(url, key);
+      }
       return supabaseClient;
     }
 
-    async function sendCommand(cmd) {
-      if (!initSupabase()) return;
-      const deviceId = document.getElementById('deviceId').value.trim();
-      const statusEl = document.getElementById('status');
+    function setStatus(msg, isError=false) {
+      const el = document.getElementById('status');
+      el.textContent = msg;
+      el.className = 'status ' + (isError ? 'error' : 'ok');
+      console.log(msg);
+    }
 
-      const { data, error } = await supabaseClient
+    async function sendCommand(cmd) {
+      const client = ensureClient();
+      if (!client) return;
+      const deviceId = document.getElementById('deviceId').value.trim();
+
+      const { data, error } = await client
         .from('led_commands')
         .insert([{ device_id: deviceId, command: cmd }]);
 
       if (error) {
-        statusEl.textContent = `Error al enviar: ${error.message}`;
+        setStatus(`Error al enviar: ${error.message}`, true);
       } else {
-        statusEl.textContent = `Comando '${cmd}' enviado.`;
-        await fetchStatus(); // Actualiza estado
+        setStatus(`Comando '${cmd}' enviado.`);
+        await fetchStatus(); // refresca
       }
     }
 
     async function fetchStatus() {
-      if (!initSupabase()) return;
+      const client = ensureClient();
+      if (!client) return;
       const deviceId = document.getElementById('deviceId').value.trim();
-      const statusEl = document.getElementById('status');
 
-      const { data, error } = await supabaseClient
+      const { data, error } = await client
         .from('led_commands')
         .select('command, created_at')
         .eq('device_id', deviceId)
@@ -78,17 +90,4 @@
         .limit(1);
 
       if (error) {
-        statusEl.textContent = `Error al leer: ${error.message}`;
-      } else if (data.length > 0) {
-        statusEl.textContent = `Último estado: ${data[0].command.toUpperCase()} (actualizado: ${new Date(data[0].created_at).toLocaleString()})`;
-      } else {
-        statusEl.textContent = 'No hay comandos aún.';
-      }
-    }
-
-    document.getElementById('btnOn').addEventListener('click', () => sendCommand('on'));
-    document.getElementById('btnOff').addEventListener('click', () => sendCommand('off'));
-    document.getElementById('btnRefresh').addEventListener('click', fetchStatus);
-  </script>
-</body>
-</html>
+        setStatus(`Error al leer: ${error.message}`, true);
